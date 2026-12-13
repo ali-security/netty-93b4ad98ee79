@@ -151,6 +151,28 @@ public class HttpRequestEncoderTest {
     }
 
     @Test
+    public void testSetUriMustNotAllowRequestSmuggling() {
+        final HttpRequest request = new DefaultHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/");
+        assertThrows(IllegalArgumentException.class, new Executable() {
+            @Override
+            public void execute() throws Throwable {
+                request.setUri("/ HTTP/1.1\r\nHost: localhost\r\n\r\n" +
+                        "GET /admin HTTP/1.1\r\nHost: localhost\r\n\r\n");
+            }
+        });
+        // The rejected URI must not be stored, so the encoded request line stays intact.
+        assertEquals("/", request.uri());
+
+        EmbeddedChannel channel = new EmbeddedChannel(new HttpRequestEncoder());
+        assertTrue(channel.writeOutbound(request));
+        ByteBuf encoded = channel.readOutbound();
+        String encodedRequest = encoded.toString(CharsetUtil.US_ASCII);
+        encoded.release();
+        assertEquals("GET / HTTP/1.1\r\n\r\n", encodedRequest);
+        channel.finishAndReleaseAll();
+    }
+
+    @Test
     public void testEmptyBufferShouldPassThrough() throws Exception {
         HttpRequestEncoder encoder = new HttpRequestEncoder();
         EmbeddedChannel channel = new EmbeddedChannel(encoder);
